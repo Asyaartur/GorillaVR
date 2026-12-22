@@ -1,8 +1,9 @@
 extends CharacterBody3D
 # Gorilla Tag style movement: hands stick to surfaces and move your body.
 
-const HAND_RADIUS = 0.07
-const ARM_LENGTH = 1.0      # max reach from head
+const PALM = 0.13            # size of the square palm
+const ARM_LENGTH = 1.3      # max reach from head
+const ARM_SCALE = 1.25      # longer gorilla arms
 const JUMP_BOOST = 1.2      # higher = bigger jumps
 const MAX_SPEED = 7.5
 const GRAVITY = 9.8
@@ -13,7 +14,6 @@ var camera = XRCamera3D.new()
 var body_shape = CollisionShape3D.new()
 var controllers = []
 var hands = []       # visible placeholder hands
-var arms = []
 var hand_pos = []
 var history = []
 var was_touching = false
@@ -22,9 +22,10 @@ var can_turn = true
 func _ready():
 	collision_layer = 2
 	collision_mask = 1
-	var sphere = SphereShape3D.new()
-	sphere.radius = 0.2
-	body_shape.shape = sphere
+	var capsule = CapsuleShape3D.new()
+	capsule.radius = 0.2
+	capsule.height = 1.3
+	body_shape.shape = capsule
 	body_shape.position = Vector3(0, 0.8, 0)
 	add_child(body_shape)
 	add_child(origin)
@@ -36,36 +37,26 @@ func _ready():
 	for tracker in ["left_hand", "right_hand"]:
 		var c = XRController3D.new()
 		c.tracker = tracker
-		c.pose = &"grip_pose"
+		c.pose = &"grip"
 		origin.add_child(c)
 		controllers.append(c)
 
 		var hand = MeshInstance3D.new()
-		var hm = SphereMesh.new()
-		hm.radius = HAND_RADIUS
-		hm.height = HAND_RADIUS * 2
+		var hm = BoxMesh.new()
+		hm.size = Vector3.ONE * PALM
 		hm.material = fur
 		hand.mesh = hm
 		hand.top_level = true
 		add_child(hand)
 		hands.append(hand)
 
-		var arm = MeshInstance3D.new()
-		var am = CylinderMesh.new()
-		am.top_radius = 0.045
-		am.bottom_radius = 0.06
-		am.height = 1.0
-		am.material = fur
-		arm.mesh = am
-		arm.top_level = true
-		add_child(arm)
-		arms.append(arm)
-
 		hand_pos.append(global_position + Vector3(0, 0.8, 0))
 
 func _physics_process(delta):
-	# Keep the body collider under your head
-	body_shape.global_position = camera.global_position + Vector3(0, -0.25, 0)
+	# Body collider reaches from your head down to the floor, so you stand at real height
+	var height = clamp(camera.position.y, 0.5, 2.0)
+	body_shape.shape.height = height
+	body_shape.global_position = camera.global_position + Vector3(0, -height / 2.0, 0)
 
 	var push = Vector3.ZERO
 	var touching = 0
@@ -73,10 +64,14 @@ func _physics_process(delta):
 		var target = _hand_target(i)
 		if hand_pos[i].distance_to(target) > 0.8:
 			hand_pos[i] = target   # came unstuck
-		var motion = target - hand_pos[i]
-		var fraction = _sweep(hand_pos[i], motion)
-		if fraction < 1.0:
-			hand_pos[i] += motion * fraction
+		var q = _palm_query(i, hand_pos[i])
+		var start = _unstick(q, hand_pos[i])
+		var motion = target - start
+		q.transform.origin = start
+		q.motion = motion
+		var fraction = get_world_3d().direct_space_state.cast_motion(q)[0]
+		if fraction < 1.0 or start != hand_pos[i]:
+			hand_pos[i] = start + motion * fraction
 			push += hand_pos[i] - target
 			touching += 1
 			if not was_touching:
@@ -110,14 +105,14 @@ func _physics_process(delta):
 	was_touching = touching > 0
 
 	_turn()
-	_draw_arms()
+	_draw_palms()
 	if global_position.y < -10:
 		global_position = Vector3(0, 0.5, 0)
 		velocity = Vector3.ZERO
 
 func _hand_target(i):
 	var head = camera.global_position
-	return head + (controllers[i].global_position - head).limit_length(ARM_LENGTH)
+	return head + ((controllers[i].global_position - head) * ARM_SCALE).limit_length(ARM_LENGTH)
 
 func _move(motion):
 	var hit = move_and_collide(motion)
@@ -125,15 +120,25 @@ func _move(motion):
 		move_and_collide(hit.get_remainder().slide(hit.get_normal()))
 	return hit
 
-func _sweep(from, motion):
+func _palm_query(i, at):
 	var q = PhysicsShapeQueryParameters3D.new()
-	var s = SphereShape3D.new()
-	s.radius = HAND_RADIUS
-	q.shape = s
-	q.transform = Transform3D(Basis(), from)
-	q.motion = motion
+	var box = BoxShape3D.new()
+	box.size = Vector3.ONE * PALM
+	q.shape = box
+	q.transform = Transform3D(controllers[i].global_basis.orthonormalized(), at)
 	q.collision_mask = 1
-	return get_world_3d().direct_space_state.cast_motion(q)[0]
+	return q
+
+# Pushes a palm back out if turning your wrist put a corner inside something
+func _unstick(q, pos):
+	for k in 3:
+		q.transform.origin = pos
+		var points = get_world_3d().direct_space_state.collide_shape(q, 1)
+		if points.is_empty():
+			break
+		var out = points[1] - points[0]
+		pos += out + out.normalized() * 0.001
+	return pos
 
 func _turn():
 	var x = controllers[1].get_vector2("primary").x
@@ -149,17 +154,6 @@ func _turn():
 			hand_pos[i] = pivot + rot * (hand_pos[i] - pivot)
 		velocity = rot * velocity
 
-func _draw_arms():
-	var head = camera.global_position
-	var side = camera.global_basis.x
-	side.y = 0
-	side = side.normalized()
+func _draw_palms():
 	for i in 2:
-		hands[i].global_position = hand_pos[i]
-		var shoulder = head + side * (-0.18 if i == 0 else 0.18) + Vector3(0, -0.25, 0)
-		var dir = hand_pos[i] - shoulder
-		if dir.length() < 0.05:
-			continue
-		var b = Basis(Quaternion(Vector3.UP, dir.normalized()))
-		b.y *= dir.length()
-		arms[i].global_transform = Transform3D(b, shoulder + dir * 0.5)
+		hands[i].global_transform = Transform3D(controllers[i].global_basis.orthonormalized(), hand_pos[i])
