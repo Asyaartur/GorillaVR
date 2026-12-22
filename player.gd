@@ -8,7 +8,7 @@ const JUMP_BOOST = 1.2      # higher = bigger jumps
 const MAX_SPEED = 7.5
 const GRAVITY = 9.8
 const SNAP_TURN = 45.0
-const EYE_HEIGHT = 0.95     # how high your eyes are in game (lower = easier to reach floor)
+const EYE_HEIGHT = 0.85     # how high your eyes are in game (lower = easier to reach floor)
 
 var origin = XROrigin3D.new()
 var camera = XRCamera3D.new()
@@ -21,6 +21,10 @@ var was_touching = false
 var can_turn = true
 var tracked_time = 0.0
 var calibrated = false
+var anchor = [null, null]   # spot a hand is holding on to
+var held = [null, null]     # object a hand is carrying
+var last_hand = [Vector3.ZERO, Vector3.ZERO]
+var throw_vel = [Vector3.ZERO, Vector3.ZERO]
 
 func _ready():
 	collision_layer = 2
@@ -66,6 +70,12 @@ func _physics_process(delta):
 	var touching = 0
 	for i in 2:
 		var target = _hand_target(i)
+		_grip(i)
+		if anchor[i] != null:   # holding on: climb and swing
+			hand_pos[i] = anchor[i]
+			push += anchor[i] - target
+			touching += 1
+			continue
 		if hand_pos[i].distance_to(target) > 0.8:
 			hand_pos[i] = target   # came unstuck
 		var q = _palm_query(i, hand_pos[i])
@@ -109,10 +119,12 @@ func _physics_process(delta):
 	was_touching = touching > 0
 
 	_turn()
+	_carry(delta)
 	_draw_palms()
 	if global_position.y < -10:
 		global_position = Vector3(0, 0.5, 0)
 		velocity = Vector3.ZERO
+		anchor = [null, null]
 
 # Lowers your view to gorilla height once tracking starts. Press B to redo it.
 func _calibrate(delta):
@@ -122,6 +134,40 @@ func _calibrate(delta):
 	if (not calibrated and tracked_time > 1.0) or redo:
 		calibrated = true
 		origin.position.y = EYE_HEIGHT - camera.position.y
+
+func _grip(i):
+	if controllers[i].get_float("grip") < 0.5:
+		anchor[i] = null
+		if held[i]:
+			held[i].freeze = false
+			held[i].linear_velocity = throw_vel[i]
+			held[i] = null
+		return
+	if held[i] or anchor[i] != null:
+		return
+	var q = _palm_query(i, hand_pos[i])
+	q.shape.size = Vector3.ONE * PALM * 1.8   # a bit of reach
+	q.collision_mask = 1 | 4
+	var found = get_world_3d().direct_space_state.intersect_shape(q, 8)
+	for f in found:
+		var obj = f.collider
+		if obj is RigidBody3D and not obj.freeze:
+			held[i] = obj
+			obj.freeze = true
+			controllers[i].trigger_haptic_pulse("haptic", 0, 0.6, 0.08, 0)
+			return
+	for f in found:
+		if f.collider is StaticBody3D:
+			anchor[i] = hand_pos[i]
+			controllers[i].trigger_haptic_pulse("haptic", 0, 0.6, 0.08, 0)
+			return
+
+func _carry(delta):
+	for i in 2:
+		throw_vel[i] = throw_vel[i].lerp((hand_pos[i] - last_hand[i]) / delta, 0.3)
+		last_hand[i] = hand_pos[i]
+		if held[i]:
+			held[i].global_position = hand_pos[i] - controllers[i].global_basis.z.normalized() * 0.12
 
 func _hand_target(i):
 	var head = camera.global_position
@@ -166,6 +212,10 @@ func _turn():
 		for i in 2:
 			hand_pos[i] = pivot + rot * (hand_pos[i] - pivot)
 		velocity = rot * velocity
+		for i in 2:
+			if anchor[i] != null:
+				anchor[i] = pivot + rot * (anchor[i] - pivot)
+			last_hand[i] = pivot + rot * (last_hand[i] - pivot)
 
 func _draw_palms():
 	for i in 2:

@@ -29,9 +29,35 @@ func _ready():
 	for i in 5:
 		_box(Vector3(-3 + i * 1.6, 0.3 + i * 0.35, -5.5), Vector3(1, 0.6 + i * 0.7, 1), Color(0.6, 0.45, 0.3))
 
+	# Things to grab and throw
+	for i in 6:
+		_ball(Vector3(-1.5 + i * 0.6, 0.2, -2))
+
 	var player = preload("res://player.gd").new()
 	player.position = Vector3(0, 0.05, 0)
 	add_child(player)
+
+func _ball(pos):
+	var body = RigidBody3D.new()
+	body.position = pos
+	body.collision_layer = 4
+	body.collision_mask = 1 | 4
+	body.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	var shape = SphereShape3D.new()
+	shape.radius = 0.1
+	var col = CollisionShape3D.new()
+	col.shape = shape
+	body.add_child(col)
+	var mesh = SphereMesh.new()
+	mesh.radius = 0.1
+	mesh.height = 0.2
+	var mat = StandardMaterial3D.new()
+	mat.albedo_color = Color(0.9, 0.8, 0.1)
+	mesh.material = mat
+	var mi = MeshInstance3D.new()
+	mi.mesh = mesh
+	body.add_child(mi)
+	add_child(body)
 
 func _box(pos, size, color):
 	var shape = BoxShape3D.new()
