@@ -8,6 +8,7 @@ const JUMP_BOOST = 1.2      # higher = bigger jumps
 const MAX_SPEED = 7.5
 const GRAVITY = 9.8
 const SNAP_TURN = 45.0
+const EYE_HEIGHT = 0.95     # how high your eyes are in game (lower = easier to reach floor)
 
 var origin = XROrigin3D.new()
 var camera = XRCamera3D.new()
@@ -18,6 +19,8 @@ var hand_pos = []
 var history = []
 var was_touching = false
 var can_turn = true
+var tracked_time = 0.0
+var calibrated = false
 
 func _ready():
 	collision_layer = 2
@@ -54,7 +57,8 @@ func _ready():
 
 func _physics_process(delta):
 	# Body collider reaches from your head down to the floor, so you stand at real height
-	var height = clamp(camera.position.y, 0.5, 2.0)
+	_calibrate(delta)
+	var height = clamp(camera.position.y + origin.position.y, 0.5, 2.0)
 	body_shape.shape.height = height
 	body_shape.global_position = camera.global_position + Vector3(0, -height / 2.0, 0)
 
@@ -109,6 +113,15 @@ func _physics_process(delta):
 	if global_position.y < -10:
 		global_position = Vector3(0, 0.5, 0)
 		velocity = Vector3.ZERO
+
+# Lowers your view to gorilla height once tracking starts. Press B to redo it.
+func _calibrate(delta):
+	if camera.position.y > 0.5 and camera.position != Vector3(0, 1.2, 0):
+		tracked_time += delta
+	var redo = controllers[1].is_button_pressed("by_button")
+	if (not calibrated and tracked_time > 1.0) or redo:
+		calibrated = true
+		origin.position.y = EYE_HEIGHT - camera.position.y
 
 func _hand_target(i):
 	var head = camera.global_position
