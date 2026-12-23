@@ -122,25 +122,27 @@ func _get_tusk():
 	add_child(tusk)
 	tusk.global_position = player.camera.global_position
 	for i in 2:
-		for k in 5:
-			var nail = _nail_mesh()
-			nail.position = Vector3(-0.048 + k * 0.024, 0, -0.09)
-			player.hands[i].add_child(nail)
-			nails[i].append(nail)
+		for k in 4:   # four finger nails along the front edge
+			_add_nail(i, Vector3(-0.048 + k * 0.032, 0.069, -0.075), 0.0)
+		var inner = 1.0 if i == 0 else -1.0   # thumb nail on the inner side
+		_add_nail(i, Vector3(0.069 * inner, 0.02, -0.06), 90.0)
 	var l = _label("TUSK ACT 1", player.camera.global_position + player.body_dir * 1.2)
 	get_tree().create_timer(3.0).timeout.connect(l.queue_free)
 
-# A pointed four-sided nail, so you can see it spin
+func _add_nail(i, pos, roll):
+	var nail = _nail_mesh()
+	nail.position = pos
+	nail.rotation_degrees.z = roll
+	player.hands[i].add_child(nail)
+	nails[i].append(nail)
+
+# A flat plate; it points along -Z, the same way it shoots
 func _nail_mesh():
-	var mesh = CylinderMesh.new()
-	mesh.top_radius = 0.0
-	mesh.bottom_radius = 0.01
-	mesh.height = 0.05
-	mesh.radial_segments = 4
+	var mesh = BoxMesh.new()
+	mesh.size = Vector3(0.025, 0.007, 0.055)
 	mesh.material = nail_mat
 	var mi = MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.rotation_degrees.x = -90
 	return mi
 
 func _nail_hand(i, delta):
@@ -158,16 +160,16 @@ func _nail_hand(i, delta):
 	var nail = ready_nails.back()
 	if down:
 		spin_time[i] += delta
-		nail.rotate_object_local(Vector3.UP, 35.0 * delta)
+		nail.rotate_object_local(Vector3.BACK, 35.0 * delta)
 		nail.scale = Vector3.ONE * min(1.0 + spin_time[i], 1.6)
 	elif spin_time[i] > 0.0:
-		_shoot(i, nail.global_position)
+		_shoot(i, nail.global_position, -nail.global_basis.z.normalized())
+		nail.rotation_degrees = Vector3(0, 0, 90 if nail == nails[i][4] else 0)
 		nail.visible = false
 		nail.scale = Vector3.ONE
 		spin_time[i] = 0.0
 
-func _shoot(i, from):
-	var dir = -aims[i].global_basis.z.normalized()
+func _shoot(i, from, dir):
 	var holder = Node3D.new()
 	var mesh = _nail_mesh()
 	mesh.scale = Vector3.ONE * 1.5
@@ -187,7 +189,7 @@ func _move_shots(delta):
 			continue
 		if s.stuck:
 			continue
-		node.get_child(0).rotate_object_local(Vector3.UP, 45.0 * delta)
+		node.get_child(0).rotate_object_local(Vector3.BACK, 45.0 * delta)
 		var next = node.global_position + s.vel * delta
 		var q = PhysicsRayQueryParameters3D.create(node.global_position, next, 1 | 4)
 		var hit = get_world_3d().direct_space_state.intersect_ray(q)

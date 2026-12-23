@@ -164,7 +164,8 @@ func _grip(i):
 	if held[i] or anchor[i] != null:
 		return
 	for b in balls:
-		if b and b.holstered and hand_pos[i].distance_to(b.global_position) < 0.22:
+		if b and (b.holstered or not b.freeze) and min(hand_pos[i].distance_to(b.global_position),
+				_grab_point(i).distance_to(b.global_position)) < 0.2:
 			held[i] = b
 			b.grabbed(hands[i])
 			controllers[i].trigger_haptic_pulse("haptic", 0, 0.6, 0.08, 0)
@@ -194,7 +195,7 @@ func _carry(delta):
 		throw_vel[i] = throw_vel[i].lerp((hand_pos[i] - last_hand[i]) / delta, 0.3)
 		last_hand[i] = hand_pos[i]
 		if held[i]:
-			held[i].global_position = hand_pos[i] - controllers[i].global_basis.z.normalized() * 0.12
+			held[i].global_position = _grab_point(i)
 			if held[i].has_method("charge"):
 				held[i].charge(controllers[i], origin.global_basis, delta)
 
@@ -247,7 +248,7 @@ func _update_body_dir(delta):
 
 func _near_holster(i):
 	for h in holsters:
-		if hand_pos[i].distance_to(h.global_position) < 0.18:
+		if _grab_point(i).distance_to(h.global_position) < 0.2 or hand_pos[i].distance_to(h.global_position) < 0.18:
 			return true
 	return false
 
@@ -271,6 +272,14 @@ func _update_holsters(delta):
 			if b.idle_time > 4.0 or b.global_position.y < -5:
 				b.holster()
 
+func _palm_basis(i):
+	var node = story.aims[i] if story else controllers[i]
+	return node.global_basis.orthonormalized()
+
+# Where a ball sits: just past the nail tips
+func _grab_point(i):
+	return hand_pos[i] + _palm_basis(i) * Vector3(0, -0.02, -0.18)
+
 func _hand_target(i):
 	var head = camera.global_position
 	return head + ((controllers[i].global_position - head) * ARM_SCALE).limit_length(ARM_LENGTH)
@@ -286,7 +295,7 @@ func _palm_query(i, at):
 	var box = BoxShape3D.new()
 	box.size = Vector3.ONE * PALM
 	q.shape = box
-	q.transform = Transform3D(controllers[i].global_basis.orthonormalized(), at)
+	q.transform = Transform3D(_palm_basis(i), at)
 	q.collision_mask = 1
 	return q
 
@@ -322,4 +331,4 @@ func _turn():
 
 func _draw_palms():
 	for i in 2:
-		hands[i].global_transform = Transform3D(controllers[i].global_basis.orthonormalized(), hand_pos[i])
+		hands[i].global_transform = Transform3D(_palm_basis(i), hand_pos[i])
