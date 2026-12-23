@@ -34,12 +34,19 @@ var timer := 0.0
 var buzz := 0.0
 var holstered := false
 var idle_time := 0.0
+var spinner: Node3D
+@export var visual_spin_speed := 30.0     # turns the model at full charge
 
 func _ready():
 	contact_monitor = true
 	max_contacts_reported = 4
 	continuous_cd = true
 	body_entered.connect(_on_hit)
+
+func _process(delta):
+	if spinner and spin_charge > 0.0:
+		var axis = (global_basis.inverse() * spin_axis).normalized()
+		spinner.rotate(axis, visual_spin_speed * spin_charge / max_spin * delta)
 
 func holster():
 	state = IDLE

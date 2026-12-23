@@ -1,6 +1,6 @@
 extends Node3D
 
-const BALL_RADIUS = 0.06
+const BALL_RADIUS = 0.08
 
 func _ready():
 	var xr = XRServer.find_interface("OpenXR")
@@ -9,8 +9,17 @@ func _ready():
 		get_viewport().use_xr = true
 
 	var env = Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.5, 0.75, 0.95)
+	# A real sky gives shiny metal something to reflect
+	var sky_mat = ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.4, 0.65, 0.95)
+	sky_mat.sky_horizon_color = Color(0.85, 0.9, 0.95)
+	sky_mat.ground_horizon_color = Color(0.7, 0.7, 0.65)
+	sky_mat.ground_bottom_color = Color(0.35, 0.35, 0.3)
+	var sky = Sky.new()
+	sky.sky_material = sky_mat
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.6, 0.6, 0.6)
 	var we = WorldEnvironment.new()
@@ -55,9 +64,23 @@ func _ball():
 	body.add_child(col)
 	var model = preload("res://steel_ball.glb").instantiate()
 	_fit(model)
-	body.add_child(model)
+	_brighten(model)
+	var spinner = Node3D.new()
+	spinner.add_child(model)
+	body.add_child(spinner)
+	body.spinner = spinner
 	add_child(body)
 	return body
+
+# Less mirror-like, so the steel never turns black
+func _brighten(model):
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var mat = mi.get_active_material(0)
+		if mat is BaseMaterial3D:
+			mat = mat.duplicate()
+			mat.metallic = 0.35
+			mat.roughness = 0.4
+			mi.set_surface_override_material(0, mat)
 
 # Resizes and centres the model so it matches the ball's collision
 func _fit(model):

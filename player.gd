@@ -26,6 +26,7 @@ var held = [null, null]     # object a hand is carrying
 var last_thrown = [null, null]
 var balls = [null, null]
 var holsters = []
+var body_dir = Vector3.FORWARD   # which way your hips face
 var last_hand = [Vector3.ZERO, Vector3.ZERO]
 var throw_vel = [Vector3.ZERO, Vector3.ZERO]
 
@@ -206,13 +207,13 @@ func _make_holster():
 	leather.albedo_color = Color(0.45, 0.25, 0.1)
 	leather.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var pouch = CylinderMesh.new()
-	pouch.top_radius = 0.072
-	pouch.bottom_radius = 0.045
-	pouch.height = 0.09
+	pouch.top_radius = 0.095
+	pouch.bottom_radius = 0.06
+	pouch.height = 0.11
 	pouch.cap_top = false
 	var strap = BoxMesh.new()
 	strap.size = Vector3(0.035, 0.14, 0.012)
-	for part in [[pouch, Vector3(0, -0.035, 0)], [strap, Vector3(0, 0.05, 0.072)]]:
+	for part in [[pouch, Vector3(0, -0.035, 0)], [strap, Vector3(0, 0.06, 0.095)]]:
 		var mi = MeshInstance3D.new()
 		part[0].material = leather
 		mi.mesh = part[0]
@@ -220,6 +221,25 @@ func _make_holster():
 		root.add_child(mi)
 	add_child(root)
 	return root
+
+# Hips only turn when your head AND hands turn together (a real body turn)
+func _update_body_dir(delta):
+	var head = -camera.global_basis.z
+	head.y = 0
+	if head.length() < 0.4:   # looking straight up or down
+		return
+	var head_angle = body_dir.signed_angle_to(head.normalized(), Vector3.UP)
+	var turn = 0.0
+	var across = controllers[1].global_position - controllers[0].global_position
+	across.y = 0
+	if across.length() > 0.2:
+		var hands_angle = body_dir.signed_angle_to(Vector3.UP.cross(across).normalized(), Vector3.UP)
+		if sign(hands_angle) == sign(head_angle):
+			var both = min(abs(head_angle), abs(hands_angle))
+			turn = sign(head_angle) * max(both - deg_to_rad(15), 0.0)
+	if abs(head_angle) > deg_to_rad(100):   # too far for just a neck
+		turn = sign(head_angle) * (abs(head_angle) - deg_to_rad(100))
+	body_dir = body_dir.rotated(Vector3.UP, turn * min(delta * 6.0, 1.0)).normalized()
 
 func _near_holster(i):
 	for h in holsters:
@@ -229,14 +249,13 @@ func _near_holster(i):
 
 # Keeps the holsters on your hips and brings lost balls home
 func _update_holsters(delta):
-	var forward = -camera.global_basis.z
-	forward.y = 0
-	if forward.length() < 0.1:
-		return
-	var facing = Basis.looking_at(forward.normalized())
+	_update_body_dir(delta)
+	var facing = Basis.looking_at(body_dir)
+	# The neck stays put when you only look around
+	var neck = camera.global_position + camera.global_basis * Vector3(0, -0.08, 0.09)
 	for i in 2:
 		var side = -0.24 if i == 0 else 0.24
-		var at = camera.global_position + facing * Vector3(side, -0.4, -0.08)
+		var at = neck + facing * Vector3(side, -0.34, -0.08)
 		holsters[i].global_transform = Transform3D(facing, at)
 		var b = balls[i]
 		if not b:
@@ -291,6 +310,7 @@ func _turn():
 		for i in 2:
 			hand_pos[i] = pivot + rot * (hand_pos[i] - pivot)
 		velocity = rot * velocity
+		body_dir = rot * body_dir
 		for i in 2:
 			if anchor[i] != null:
 				anchor[i] = pivot + rot * (anchor[i] - pivot)
