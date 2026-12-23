@@ -33,12 +33,16 @@ func _ready():
 	for i in 6:
 		_ball(Vector3(-1.5 + i * 0.6, 0.2, -2))
 
+	# Targets to knock over
+	for x in [-3, 0, 3]:
+		_target(Vector3(x, 0.6, -8))
+
 	var player = preload("res://player.gd").new()
 	player.position = Vector3(0, 0.05, 0)
 	add_child(player)
 
 func _ball(pos):
-	var body = RigidBody3D.new()
+	var body = preload("res://ball.gd").new()
 	body.position = pos
 	body.collision_layer = 4
 	body.collision_mask = 1 | 4
@@ -57,6 +61,27 @@ func _ball(pos):
 	var mi = MeshInstance3D.new()
 	mi.mesh = mesh
 	body.add_child(mi)
+	add_child(body)
+
+func _target(pos):
+	var body = RigidBody3D.new()
+	body.position = pos
+	body.collision_layer = 4
+	body.collision_mask = 1 | 4
+	body.add_to_group("targets")
+	var mesh = BoxMesh.new()
+	mesh.size = Vector3(0.4, 1.2, 0.4)
+	var mat = StandardMaterial3D.new()
+	mat.albedo_color = Color(0.85, 0.15, 0.1)
+	mesh.material = mat
+	var mi = MeshInstance3D.new()
+	mi.mesh = mesh
+	body.add_child(mi)
+	var shape = BoxShape3D.new()
+	shape.size = mesh.size
+	var col = CollisionShape3D.new()
+	col.shape = shape
+	body.add_child(col)
 	add_child(body)
 
 func _box(pos, size, color):

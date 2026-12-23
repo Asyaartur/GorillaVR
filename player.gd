@@ -23,6 +23,7 @@ var tracked_time = 0.0
 var calibrated = false
 var anchor = [null, null]   # spot a hand is holding on to
 var held = [null, null]     # object a hand is carrying
+var last_thrown = [null, null]
 var last_hand = [Vector3.ZERO, Vector3.ZERO]
 var throw_vel = [Vector3.ZERO, Vector3.ZERO]
 
@@ -47,6 +48,7 @@ func _ready():
 		c.pose = &"grip"
 		origin.add_child(c)
 		controllers.append(c)
+		c.button_pressed.connect(_on_button.bind(controllers.size() - 1))
 
 		var hand = MeshInstance3D.new()
 		var hm = BoxMesh.new()
@@ -139,8 +141,12 @@ func _grip(i):
 	if controllers[i].get_float("grip") < 0.5:
 		anchor[i] = null
 		if held[i]:
-			held[i].freeze = false
-			held[i].linear_velocity = throw_vel[i]
+			if held[i].has_method("released"):
+				held[i].released(throw_vel[i])
+				last_thrown[i] = held[i]
+			else:
+				held[i].freeze = false
+				held[i].linear_velocity = throw_vel[i]
 			held[i] = null
 		return
 	if held[i] or anchor[i] != null:
@@ -153,7 +159,10 @@ func _grip(i):
 		var obj = f.collider
 		if obj is RigidBody3D and not obj.freeze:
 			held[i] = obj
-			obj.freeze = true
+			if obj.has_method("grabbed"):
+				obj.grabbed(hands[i])
+			else:
+				obj.freeze = true
 			controllers[i].trigger_haptic_pulse("haptic", 0, 0.6, 0.08, 0)
 			return
 	for f in found:
@@ -168,6 +177,14 @@ func _carry(delta):
 		last_hand[i] = hand_pos[i]
 		if held[i]:
 			held[i].global_position = hand_pos[i] - controllers[i].global_basis.z.normalized() * 0.12
+			if held[i].has_method("charge"):
+				held[i].charge(controllers[i], origin.global_basis, delta)
+
+# A (right) or X (left) calls your last thrown ball back
+func _on_button(button, i):
+	if button == "ax_button" and not held[i] and last_thrown[i]:
+		if not last_thrown[i].freeze:
+			last_thrown[i].start_return(hands[i])
 
 func _hand_target(i):
 	var head = camera.global_position
