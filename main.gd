@@ -47,10 +47,11 @@ func _ready():
 	var player = preload("res://player.gd").new()
 	player.position = Vector3(0, 0.05, 0)
 	add_child(player)
-	for i in 2:
-		var ball = _ball()
-		player.balls[i] = ball
-		ball.holster()
+	var story = preload("res://story.gd").new()
+	story.main = self
+	story.player = player
+	player.story = story
+	add_child(story)
 
 func _ball():
 	var body = preload("res://ball.gd").new()

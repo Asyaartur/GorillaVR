@@ -26,6 +26,7 @@ var held = [null, null]     # object a hand is carrying
 var last_thrown = [null, null]
 var balls = [null, null]
 var holsters = []
+var story
 var body_dir = Vector3.FORWARD   # which way your hips face
 var last_hand = [Vector3.ZERO, Vector3.ZERO]
 var throw_vel = [Vector3.ZERO, Vector3.ZERO]
@@ -65,6 +66,7 @@ func _ready():
 		hand_pos.append(global_position + Vector3(0, 0.8, 0))
 	for i in 2:
 		holsters.append(_make_holster())
+		holsters[i].visible = false
 
 func _physics_process(delta):
 	# Body collider reaches from your head down to the floor, so you stand at real height
@@ -144,6 +146,8 @@ func _calibrate(delta):
 		origin.position.y = EYE_HEIGHT - camera.position.y
 
 func _grip(i):
+	if story and story.grip(i):
+		return
 	if controllers[i].get_float("grip") < 0.5:
 		anchor[i] = null
 		if held[i]:
