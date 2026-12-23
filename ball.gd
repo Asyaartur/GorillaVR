@@ -32,6 +32,8 @@ var palm: Node3D
 var prev_velocity := Vector3.ZERO
 var timer := 0.0
 var buzz := 0.0
+var holstered := false
+var idle_time := 0.0
 
 func _ready():
 	contact_monitor = true
@@ -39,7 +41,20 @@ func _ready():
 	continuous_cd = true
 	body_entered.connect(_on_hit)
 
+func holster():
+	state = IDLE
+	holstered = true
+	idle_time = 0.0
+	spin_charge = 0.0
+	gravity_scale = 1.0
+	collision_mask = 1 | 4
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	freeze = true
+
 func grabbed(new_palm):
+	holstered = false
+	idle_time = 0.0
 	palm = new_palm
 	state = HELD
 	spin_charge = 0.0

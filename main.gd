@@ -1,5 +1,7 @@
 extends Node3D
 
+const BALL_RADIUS = 0.06
+
 func _ready():
 	var xr = XRServer.find_interface("OpenXR")
 	if xr and xr.is_initialized():
@@ -29,10 +31,6 @@ func _ready():
 	for i in 5:
 		_box(Vector3(-3 + i * 1.6, 0.3 + i * 0.35, -5.5), Vector3(1, 0.6 + i * 0.7, 1), Color(0.6, 0.45, 0.3))
 
-	# Things to grab and throw
-	for i in 6:
-		_ball(Vector3(-1.5 + i * 0.6, 0.2, -2))
-
 	# Targets to knock over
 	for x in [-3, 0, 3]:
 		_target(Vector3(x, 0.6, -8))
@@ -40,28 +38,43 @@ func _ready():
 	var player = preload("res://player.gd").new()
 	player.position = Vector3(0, 0.05, 0)
 	add_child(player)
+	for i in 2:
+		var ball = _ball()
+		player.balls[i] = ball
+		ball.holster()
 
-func _ball(pos):
+func _ball():
 	var body = preload("res://ball.gd").new()
-	body.position = pos
 	body.collision_layer = 4
 	body.collision_mask = 1 | 4
 	body.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 	var shape = SphereShape3D.new()
-	shape.radius = 0.1
+	shape.radius = BALL_RADIUS
 	var col = CollisionShape3D.new()
 	col.shape = shape
 	body.add_child(col)
-	var mesh = SphereMesh.new()
-	mesh.radius = 0.1
-	mesh.height = 0.2
-	var mat = StandardMaterial3D.new()
-	mat.albedo_color = Color(0.9, 0.8, 0.1)
-	mesh.material = mat
-	var mi = MeshInstance3D.new()
-	mi.mesh = mesh
-	body.add_child(mi)
+	var model = preload("res://steel_ball.glb").instantiate()
+	_fit(model)
+	body.add_child(model)
 	add_child(body)
+	return body
+
+# Resizes and centres the model so it matches the ball's collision
+func _fit(model):
+	var box = AABB()
+	var first = true
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var t = mi.transform
+		var p = mi.get_parent()
+		while p != model:
+			t = p.transform * t
+			p = p.get_parent()
+		var part = t * mi.get_aabb()
+		box = part if first else box.merge(part)
+		first = false
+	var s = BALL_RADIUS * 2.0 / box.get_longest_axis_size()
+	model.scale = Vector3.ONE * s
+	model.position = -box.get_center() * s
 
 func _target(pos):
 	var body = RigidBody3D.new()

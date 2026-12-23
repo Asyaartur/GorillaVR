@@ -24,6 +24,8 @@ var calibrated = false
 var anchor = [null, null]   # spot a hand is holding on to
 var held = [null, null]     # object a hand is carrying
 var last_thrown = [null, null]
+var balls = [null, null]
+var holsters = []
 var last_hand = [Vector3.ZERO, Vector3.ZERO]
 var throw_vel = [Vector3.ZERO, Vector3.ZERO]
 
@@ -60,6 +62,8 @@ func _ready():
 		hands.append(hand)
 
 		hand_pos.append(global_position + Vector3(0, 0.8, 0))
+	for i in 2:
+		holsters.append(_make_holster())
 
 func _physics_process(delta):
 	# Body collider reaches from your head down to the floor, so you stand at real height
@@ -122,6 +126,7 @@ func _physics_process(delta):
 
 	_turn()
 	_carry(delta)
+	_update_holsters(delta)
 	_draw_palms()
 	if global_position.y < -10:
 		global_position = Vector3(0, 0.5, 0)
@@ -141,7 +146,9 @@ func _grip(i):
 	if controllers[i].get_float("grip") < 0.5:
 		anchor[i] = null
 		if held[i]:
-			if held[i].has_method("released"):
+			if held[i].has_method("holster") and _near_holster(i):
+				held[i].holster()
+			elif held[i].has_method("released"):
 				held[i].released(throw_vel[i])
 				last_thrown[i] = held[i]
 			else:
@@ -151,6 +158,12 @@ func _grip(i):
 		return
 	if held[i] or anchor[i] != null:
 		return
+	for b in balls:
+		if b and b.holstered and hand_pos[i].distance_to(b.global_position) < 0.22:
+			held[i] = b
+			b.grabbed(hands[i])
+			controllers[i].trigger_haptic_pulse("haptic", 0, 0.6, 0.08, 0)
+			return
 	var q = _palm_query(i, hand_pos[i])
 	q.shape.size = Vector3.ONE * PALM * 1.8   # a bit of reach
 	q.collision_mask = 1 | 4
@@ -185,6 +198,55 @@ func _on_button(button, i):
 	if button == "ax_button" and not held[i] and last_thrown[i]:
 		if not last_thrown[i].freeze:
 			last_thrown[i].start_return(hands[i])
+
+func _make_holster():
+	var root = Node3D.new()
+	root.top_level = true
+	var leather = StandardMaterial3D.new()
+	leather.albedo_color = Color(0.45, 0.25, 0.1)
+	leather.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var pouch = CylinderMesh.new()
+	pouch.top_radius = 0.072
+	pouch.bottom_radius = 0.045
+	pouch.height = 0.09
+	pouch.cap_top = false
+	var strap = BoxMesh.new()
+	strap.size = Vector3(0.035, 0.14, 0.012)
+	for part in [[pouch, Vector3(0, -0.035, 0)], [strap, Vector3(0, 0.05, 0.072)]]:
+		var mi = MeshInstance3D.new()
+		part[0].material = leather
+		mi.mesh = part[0]
+		mi.position = part[1]
+		root.add_child(mi)
+	add_child(root)
+	return root
+
+func _near_holster(i):
+	for h in holsters:
+		if hand_pos[i].distance_to(h.global_position) < 0.18:
+			return true
+	return false
+
+# Keeps the holsters on your hips and brings lost balls home
+func _update_holsters(delta):
+	var forward = -camera.global_basis.z
+	forward.y = 0
+	if forward.length() < 0.1:
+		return
+	var facing = Basis.looking_at(forward.normalized())
+	for i in 2:
+		var side = -0.24 if i == 0 else 0.24
+		var at = camera.global_position + facing * Vector3(side, -0.4, -0.08)
+		holsters[i].global_transform = Transform3D(facing, at)
+		var b = balls[i]
+		if not b:
+			continue
+		if b.holstered:
+			b.global_position = at
+		elif b.state == b.IDLE:
+			b.idle_time += delta
+			if b.idle_time > 4.0 or b.global_position.y < -5:
+				b.holster()
 
 func _hand_target(i):
 	var head = camera.global_position
