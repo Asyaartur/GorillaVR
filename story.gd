@@ -160,10 +160,10 @@ func _nail_hand(i, delta):
 	var nail = ready_nails.back()
 	if down:
 		spin_time[i] += delta
-		nail.rotate_object_local(Vector3.BACK, 35.0 * delta)
+		nail.rotate_object_local(Vector3.UP, 35.0 * delta)
 		nail.scale = Vector3.ONE * min(1.0 + spin_time[i], 1.6)
 	elif spin_time[i] > 0.0:
-		_shoot(i, nail.global_position, -nail.global_basis.z.normalized())
+		_shoot(i, nail.global_position, -player.hands[i].global_basis.z.normalized())
 		nail.rotation_degrees = Vector3(0, 0, 90 if nail == nails[i][4] else 0)
 		nail.visible = false
 		nail.scale = Vector3.ONE
@@ -189,7 +189,7 @@ func _move_shots(delta):
 			continue
 		if s.stuck:
 			continue
-		node.get_child(0).rotate_object_local(Vector3.BACK, 45.0 * delta)
+		node.get_child(0).rotate_object_local(Vector3.UP, 45.0 * delta)
 		var next = node.global_position + s.vel * delta
 		var q = PhysicsRayQueryParameters3D.create(node.global_position, next, 1 | 4)
 		var hit = get_world_3d().direct_space_state.intersect_ray(q)

@@ -278,7 +278,7 @@ func _palm_basis(i):
 
 # Where a ball sits: just past the nail tips
 func _grab_point(i):
-	return hand_pos[i] + _palm_basis(i) * Vector3(0, -0.02, -0.18)
+	return hand_pos[i] + _palm_basis(i) * Vector3(0, 0, -0.14)
 
 func _hand_target(i):
 	var head = camera.global_position
